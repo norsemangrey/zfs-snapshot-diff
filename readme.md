@@ -22,7 +22,7 @@ This Bash script is designed to check for differences between the current conten
 
 ## Background
 
-The script was primarily created to address the need for monitoring and reviewing changes to the content of my home servers. Its main purpose is to help identify unintended deletions or any unwanted modifications either by me or caused by various media and file services running on the servers. While not currently configured, the intention is to automate the script to run before scheduled backups of snapshots, allowing for review and immediate action if necessary. This to help prevent undesired changes from going unnoticed until backups are eventually purged over time.
+The script was primarily created to address the need for monitoring and reviewing changes to the content of my home servers. Its main purpose is to help identify unintended deletions or any unwanted modifications either by me or caused by various media and file services running on the servers. The script is meant to run on a schedule, for example daily with cron, allowing for review and immediate action if necessary. This helps to prevent undesired changes from going unnoticed until backups are eventually purged over time.
 
 ## Overview
 
@@ -35,7 +35,7 @@ This script helps ZFS administrators keep track of changes within their ZFS data
 To use this script, you can follow the instructions below:
 
 ```bash
-Usage: `./zfs-content-diff-check.sh [OPTIONS]`
+Usage: ./zfs-snapshot-diff-and-notification.sh [OPTIONS]
 
 Options:
   -p, --parent <dataset>:   Set the parent dataset. If none, all datasets will be checked.
@@ -43,6 +43,8 @@ Options:
   -d, --debug:              Turns on console output
   -h, --help:               Show this help message and exit.
 ```
+
+**Note:** The changes are counted from the latest snapshot of each dataset. The report is only useful if snapshots are taken regularly.
 
 For more information on the options and usage, on the `zfs diff` command refer to the [official ZFS documentation](https://openzfs.github.io/openzfs-docs/man/master/8/zfs-diff.8.html).
 
@@ -85,7 +87,7 @@ There are some limits to how much data can be sent in a Discord webhook so chang
 
 To enable Discord notifications, you will need a separate `discord-webhook.sh` script for sending notifications. You can find and clone this script from another GitHub repository dedicated to Discord webhooks:
 
-[GitHub Repository: discord-webhook-notification](https://github.com/norsemanGrey/discord-webhook-notification)
+[GitHub Repository: discord-webhook-notification](https://github.com/norsemangrey/discord-webhook-notification)
 
 Make sure to configure and set up the `discord-webhook.sh` script correctly, and ensure it's available in your environment for the notifications to work.
 
