@@ -39,12 +39,18 @@ Usage: ./zfs-snapshot-diff-and-notification.sh [OPTIONS]
 
 Options:
   -p, --parent <dataset>:   Set the parent dataset. If none, all datasets will be checked.
+  -a, --after <time>:       Compare automatic snapshots taken after this time (in seconds since 1970) with
+                            the previous automatic ones, instead of the last snapshot with the current content.
   -n, --notify:             Set to send Discord notification with a summary.
   -d, --debug:              Turns on console output
   -h, --help:               Show this help message and exit.
 ```
 
 **Note:** The changes are counted from the latest snapshot of each dataset. The report is only useful if snapshots are taken regularly.
+
+With `--after`, two snapshots are compared instead, which is useful right after new ones are taken. Only snapshots with names ending in `-auto` are used, and datasets without a new snapshot are skipped. This way, snapshots taken manually don't hide any changes.
+
+Datasets that can't be compared are listed in the Discord message, and the script exits with an error.
 
 For more information on the options and usage, on the `zfs diff` command refer to the [official ZFS documentation](https://openzfs.github.io/openzfs-docs/man/master/8/zfs-diff.8.html).
 
@@ -71,7 +77,7 @@ Several variables are initialized to keep track of modified, deleted, added, and
 
 ### Collect Snapshot Content Data
 
-The script collects information about ZFS snapshots, including the most recent snapshot for each dataset. It then uses `zfs diff` to identify changes between the current content and the latest snapshots, excluding paths and datasets specified in the exclusion files.
+The script collects information about ZFS snapshots, including the most recent snapshot for each dataset. It then uses `zfs diff` to identify changes between the current content and the latest snapshots (or between the two latest automatic snapshots with `--after`), excluding paths and datasets specified in the exclusion files.
 
 ### Generate Report
 

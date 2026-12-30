@@ -28,6 +28,8 @@ usage() {
     echo ""
     echo "Options:"
     echo "  -p, --parent <dataset>  Set the parent dataset. If none all will be checked."
+    echo "  -a, --after <time>      Compare automatic snapshots taken after this time (in seconds since 1970) with"
+    echo "                          the previous automatic ones, instead of the last snapshot with the current content."
     echo "  -n, --notify            Set to send Discord notification with summary."
     echo "  -d, --debug             Turns on console output."
     echo "  -h, --help              Show this help message and exit."
@@ -49,6 +51,10 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         -p|--parent)
             parentDataset="$2"
+            shift 2
+            ;;
+        -a|--after)
+            afterTime="$2"
             shift 2
             ;;
         -n|--notify)
@@ -122,6 +128,8 @@ renamedFields=
 renamedFilesCounter=0
 renamedFoldersCounter=0
 
+failedDatasets=()
+
 #### COLLECT SNAPSHOT DATA ####
 
 # Output info if debug enabled
@@ -167,11 +175,33 @@ for dataset in "${datasetsWithSnapshots[@]}"; do
     snapshotName=$(echo "${snapshot}" | awk '{print $1}')
     snapshotDate=$(echo "${snapshot}" | cut -d' ' -f2-)
 
+    # Compare with the current content by default
+    compareSnapshot=
+
+    # Compare the two latest automatic snapshots if a time is given
+    if [ -n "${afterTime}" ]; then
+
+        # Get the two latest automatic snapshots (others, like those taken before maintenance, are ignored)
+        automaticSnapshots=$(zfs list -t snapshot -H -p -o name,creation -s creation -d 1 "${dataset}" | awk '$1 ~ /-auto$/' | tail -2)
+
+        # Skip datasets without a previous snapshot or a new one (no new one is taken if nothing has changed)
+        [ $(grep -c . <<< "${automaticSnapshots}") -eq 2 ] || continue
+        [ $(tail -1 <<< "${automaticSnapshots}" | cut -f2) -ge ${afterTime} ] || continue
+
+        snapshotName=$(head -1 <<< "${automaticSnapshots}" | cut -f1)
+        snapshotDate=$(zfs get -H -o value creation "${snapshotName}")
+        compareSnapshot=$(tail -1 <<< "${automaticSnapshots}" | cut -f1)
+
+    fi
+
     # Output info if debug enabled
-    [ ${debug} ] && echo "Snapshot: ${snapshot}" || true
+    [ ${debug} ] && echo "Snapshot: ${snapshotName} ${compareSnapshot}" || true
 
     # Get all changes to dataset files since snapshot.
-    snapshotDiffRaw=$(zfs diff -hHF "${snapshotName}")
+    snapshotDiffRaw=$(zfs diff -hHF "${snapshotName}" ${compareSnapshot})
+
+    # Remember datasets that could not be compared
+    [ $? -eq 0 ] || failedDatasets+=("${dataset}")
 
     # Output raw diff to file for debugging
     [ ${debug} ] && [ -n "${snapshotDiffRaw}" ] && echo "${snapshotDiffRaw}" >> "${diffRawFile}" || true
@@ -392,10 +422,16 @@ if [[ "${discordNotify}" = true ]]; then
     # Create content /description section
     discordContentField="Report summary from ZFS dataset snapshot diff checker script on **$HOSTNAME** machine. The script checked **${datasetCount}** dataset(s) on **${poolCount}** pool(s) for changes since last snaphot."
 
+    # Mention any datasets that could not be compared
+    [ ${#failedDatasets[@]} -gt 0 ] && discordContentField+=" **Could not compare:** ${failedDatasets[*]}."
+
     # Write last embed data that was attempted sent
     [ ${debug} ] && echo "${discordEmbedsJson}" > ${lastMessageFile} || true
 
     # Pass data to Discord webhooks script for notification (pass on debug argument if enabled)
-    ${notifyScript} -c "${discordContentField}" -e "${discordEmbedsJson}" -f "${diffReportFile}" ${debug:+-d}
+    ${notifyScript} -c "${discordContentField}" -e "${discordEmbedsJson}" -f "${diffReportFile}" ${debug:+-d} || exit 1
 
 fi
+
+# Report problems to whatever started the script
+[ ${#failedDatasets[@]} -eq 0 ] || exit 1
